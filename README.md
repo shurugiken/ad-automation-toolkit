@@ -1,8 +1,10 @@
 # ad-automation-toolkit
 
+## What it does
+
 A small PowerShell module that wraps the Microsoft `ActiveDirectory` cmdlets for the routine account-lifecycle jobs an IT support tech or sysadmin runs every week: bulk user creation, offboarding leavers, finding stale accounts, and reporting group membership.
 
-Every function supports `-WhatIf`, validates its inputs, and ships with comment-based help. Because the functions call the AD cmdlets directly, the behavior is fully unit-tested by **mocking** those cmdlets — the test suite runs with no domain, no RSAT, and on Linux in CI.
+Every function that makes changes supports `-WhatIf`, validates its inputs, and ships with comment-based help. The unit tests **mock** the AD cmdlets, so they run with no domain and no RSAT, on Linux in CI.
 
 ## Why this exists
 
@@ -26,7 +28,7 @@ It's a clean reference implementation, not a replacement for your change-control
 Clone the repo and import the module:
 
 ```powershell
-git clone https://github.com/YOUR_USERNAME/ad-automation-toolkit.git
+git clone https://github.com/shurugiken/ad-automation-toolkit.git
 Import-Module .\ad-automation-toolkit\AdAutomation.psm1
 ```
 
@@ -109,7 +111,7 @@ Get-AdGroupMembershipReport -GroupName 'AllStaff' -Path .\staff.csv -Recursive
 
 Each function builds a hashtable of arguments and splats it into the corresponding AD cmdlet (`New-ADUser`, `Get-ADUser`, `Disable-ADAccount`, `Move-ADObject`, `Get-ADGroupMember`, etc.). Optional inputs like `-Server` and `-SearchBase` are only added to the splat when supplied, so defaults behave the same as the underlying cmdlets.
 
-Because the AD cmdlets are called by name, the tests in [`tests/AdAutomation.Tests.ps1`](tests/AdAutomation.Tests.ps1) define lightweight stub functions for them and use Pester's `Mock`/`Should -Invoke` to assert the right calls happen with the right parameters — no domain required. That's also what runs in CI on `ubuntu-latest`.
+Because the AD cmdlets are called by name, the tests in [`tests/AdAutomation.Tests.ps1`](tests/AdAutomation.Tests.ps1) define lightweight stub functions for them and use Pester's `Mock`/`Should -Invoke` to assert the right calls happen with the right parameters (no domain required). That's also what runs in CI on `ubuntu-latest`.
 
 ## Running the tests
 
@@ -126,7 +128,7 @@ Invoke-ScriptAnalyzer -Path ./AdAutomation.psm1, ./tests/AdAutomation.Tests.ps1
 
 ## Example output
 
-The samples below are illustrative — they show the PowerShell object format each function returns so you know what to pipe, filter, or export. *(illustrative)*
+The samples below are illustrative. They show the PowerShell object format each function returns so you know what to pipe, filter, or export. *(illustrative)*
 
 ---
 
@@ -190,14 +192,20 @@ The corresponding line appended to `offboard.log`:
 
 ---
 
-## Limitations
+## Current limitations
 
-- Wraps a **subset** of common operations; it is not a full AD management suite.
-- `Get-StaleAdAccount` relies on `LastLogonDate` (replicated `lastLogonTimestamp`), which can lag real activity by up to ~14 days by design — fine for cleanup, not for precise auditing.
-- Group removal in `Disable-OffboardUser` iterates the account's `MemberOf`; the user's *primary* group is not in `MemberOf` and is left untouched (this is the expected AD behavior).
-- No rollback. Use `-WhatIf` and a backup/restore plan for destructive runs.
-- Designed and tested against the Microsoft `ActiveDirectory` module on Windows; behavior on third-party AD shims is out of scope.
+- A CSV that is missing the `Name` or `Sam` column can stop the whole batch.
+- The module covers four jobs: bulk creation, offboarding, stale accounts and group membership. Everything else still needs the regular Active Directory commands.
+- `Get-StaleAdAccount` reads `LastLogonDate`, which can lag real sign-ins by up to about 14 days. That is close enough for cleanup and too loose for an audit.
+- Everyone created in one batch gets the same initial password until they first sign in.
+- `Disable-OffboardUser` removes the groups listed in `MemberOf`. The account keeps its primary group, which is normal Active Directory behavior.
+- There is no rollback. Run with `-WhatIf` first and have a restore plan.
+- It needs Microsoft's `ActiveDirectory` module on Windows. The tests use stand-ins for those commands, and other AD modules are out of scope.
+
+## What's next
+
+- Check the CSV for `Name`, `Sam` and `Ou` columns before creating anyone, and list the ones that are missing.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
